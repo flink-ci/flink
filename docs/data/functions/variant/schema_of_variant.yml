@@ -32,22 +32,38 @@ returns:
   description: |
     The type of the value in `variant_expr`, read from the value at every depth:
 
-    - An object gives a `ROW` with its fields ordered by name. A `ROW` field needs a name, so an object with a blank key, such as `""`, gives a `MAP<STRING, ...>` of its values instead. An empty object gives `ROW<>`.
-    - An array gives an `ARRAY` of its elements. An empty array gives `ARRAY<VARIANT>`.
-    - An integer of any size gives `BIGINT`.
-    - A decimal gives a `DECIMAL` with the digits of its value, without trailing zeros. `1.50` gives `DECIMAL(2, 1)`.
-    - A `TIME` gives `TIME(6)`. A `TIMESTAMP` or `TIMESTAMP_LTZ` keeps its type, with precision 6, or 9 when it holds nanoseconds.
-    - A JSON `null` gives `VARIANT`.
-    - Any other value gives its own type, such as `BOOLEAN`, `FLOAT`, `DOUBLE`, `STRING`, `DATE`, `BYTES` or `UUID`.
+    | Value                                    | Type                                                                                    |
+    |------------------------------------------|-----------------------------------------------------------------------------------------|
+    | An object                                | ``ROW<`a` ...>``, with the fields ordered by name                                       |
+    | An object with a blank key, such as `""` | `MAP<STRING, ...>` of its values                                                        |
+    | An empty object                          | `ROW<>`                                                                                 |
+    | An array                                 | `ARRAY<...>` of its merged elements                                                     |
+    | An empty array                           | `ARRAY<VARIANT>`                                                                        |
+    | An integer of any size                   | `BIGINT`                                                                                |
+    | A decimal                                | `DECIMAL(p, s)` of its digits without trailing zeros, so `1.50` gives `DECIMAL(2, 1)`   |
+    | A `TIME`                                 | `TIME(6)`                                                                               |
+    | A `TIMESTAMP` or `TIMESTAMP_LTZ`         | The same type with precision 6, or 9 when it holds nanoseconds                          |
+    | A JSON `null`                            | `VARIANT`                                                                               |
+    | Any other value                          | Its own type, such as `BOOLEAN`, `FLOAT`, `DOUBLE`, `STRING`, `DATE`, `BYTES` or `UUID` |
+
+    A `ROW` field needs a name, so an object with a blank key gives a `MAP`.
 
     Where the elements of an array differ, their types merge:
 
-    - Numbers merge as SQL widens them, which can round. An integer and a `DOUBLE` give `DOUBLE`, an integer and a `FLOAT` give `FLOAT`, and a `DECIMAL` and a `FLOAT` or `DOUBLE` give `DOUBLE`.
-    - An integer and a `DECIMAL`, or two of them, give a `DECIMAL` with room for both, where an integer counts as `DECIMAL(19, 0)`. `1` and `2.5` give `DECIMAL(20, 1)`. Over 38 digits, they give `DOUBLE`.
-    - Timestamps take the larger precision. A `TIMESTAMP` and a `TIMESTAMP_LTZ` give `TIMESTAMP_LTZ`.
-    - Objects merge their fields by name, and an object with a blank key makes the result a `MAP`.
-    - A JSON `null` merges into any type without changing it.
-    - Any other pair gives `VARIANT`, such as a `STRING` and a `BIGINT`, or a `DATE` and a `TIMESTAMP`.
+    | Types                                                                            | Merge to                                                                                                            |
+    |----------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------|
+    | An integer and a `DOUBLE`                                                        | `DOUBLE`                                                                                                            |
+    | An integer and a `FLOAT`                                                         | `FLOAT`                                                                                                             |
+    | A `DECIMAL` and a `FLOAT` or `DOUBLE`                                            | `DOUBLE`                                                                                                            |
+    | An integer and a `DECIMAL`, or two `DECIMAL` types                               | A `DECIMAL` with room for both, where an integer counts as `DECIMAL(19, 0)`, so `1` and `2.5` give `DECIMAL(20, 1)` |
+    | The same, with more than 38 digits in all                                        | `DOUBLE`                                                                                                            |
+    | Two timestamps                                                                   | The larger precision, and `TIMESTAMP_LTZ` if either is one                                                          |
+    | Two arrays                                                                       | `ARRAY<...>` of their merged elements                                                                               |
+    | Two objects                                                                      | `ROW<...>` of the fields of both, merged by name, or a `MAP` if either has a blank key                              |
+    | A JSON `null` and any type                                                       | That type                                                                                                           |
+    | Any other pair, such as a `STRING` and a `BIGINT`, or a `DATE` and a `TIMESTAMP` | `VARIANT`                                                                                                           |
+
+    Numbers merge as SQL widens them, so a merge to `FLOAT` or `DOUBLE` can round.
   nulls: Returns NULL if `variant_expr` is NULL.
   type: "`STRING`, NOT NULL if `variant_expr` is NOT NULL."
 
