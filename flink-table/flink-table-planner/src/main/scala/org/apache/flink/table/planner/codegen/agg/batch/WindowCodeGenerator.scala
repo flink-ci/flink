@@ -23,7 +23,6 @@ import org.apache.flink.table.data.GenericRowData
 import org.apache.flink.table.data.binary.BinaryRowData
 import org.apache.flink.table.data.utils.JoinedRowData
 import org.apache.flink.table.expressions.{Expression, ValueLiteralExpression}
-import org.apache.flink.table.expressions.ExpressionUtils.extractValue
 import org.apache.flink.table.functions.AggregateFunction
 import org.apache.flink.table.planner.JLong
 import org.apache.flink.table.planner.codegen._
@@ -764,7 +763,7 @@ object WindowCodeGenerator {
     new JTuple2[JLong, JLong](windowSize, slideSize)
   }
 
-  def asLong(expr: Expression): Long = extractValue(expr, classOf[JLong]).get()
+  def asLong(expr: ValueLiteralExpression): Long = AggregateUtil.toDuration(expr).toMillis
 
   def isTimeIntervalLiteral(expr: Expression): Boolean = expr match {
     case literal: ValueLiteralExpression
