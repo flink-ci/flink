@@ -92,7 +92,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p>The job runs once with aligned and once with unaligned checkpoints. A savepoint is aligned in
  * both runs. With unaligned checkpoints the checkpoint coordinator runs one checkpoint or savepoint
- * at a time, so a trigger cannot fail while an earlier one is still pending.
+ * at a time, so a trigger cannot fail while an earlier one is still pending. That run guards the
+ * order of checkpoint triggers and operator events in the task mailbox, where an unaligned
+ * checkpoint trigger is an urgent mail.
  */
 class SourceSplitAssignmentCheckpointConsistencyITCase {
 
@@ -105,7 +107,7 @@ class SourceSplitAssignmentCheckpointConsistencyITCase {
     private static final long READER_POLL_DURATION_MS = 3;
     private static final long READER_SNAPSHOT_DURATION_MS = 5;
 
-    private static final Duration RUN_DURATION = Duration.ofSeconds(6);
+    private static final Duration MIN_RUN_DURATION = Duration.ofSeconds(6);
     private static final Duration TIMEOUT = Duration.ofSeconds(60);
     private static final long SAVEPOINT_PERIOD_MS = 15;
     private static final int MAX_PENDING_SAVEPOINTS = 3;
@@ -167,8 +169,16 @@ class SourceSplitAssignmentCheckpointConsistencyITCase {
         try {
             waitUntil(() -> !Views.COMPLETED.isEmpty(), "first completed checkpoint");
 
-            final long deadline = System.nanoTime() + RUN_DURATION.toNanos();
-            while (System.nanoTime() < deadline) {
+            // a slow machine needs longer than the minimum duration for enough checkpoints
+            final long start = System.nanoTime();
+            while (true) {
+                final long elapsed = System.nanoTime() - start;
+                if (elapsed >= MIN_RUN_DURATION.toNanos()
+                        && (elapsed >= TIMEOUT.toNanos()
+                                || completedCheckpoints(miniCluster, jobId).size()
+                                        >= MIN_COMPLETED_CHECKPOINTS)) {
+                    break;
+                }
                 savepoints.triggerNext();
                 Thread.sleep(SAVEPOINT_PERIOD_MS);
             }
