@@ -3932,6 +3932,60 @@ class CheckpointCoordinatorTest {
     }
 
     @Test
+    void testTriggerFailureBeforePendingCheckpointDoesNotAbortInOperatorCoordinator()
+            throws Exception {
+        final List<Long> triggered = new ArrayList<>();
+        final List<Long> triggeringAborted = new ArrayList<>();
+        final CheckpointCoordinatorTestingUtils.MockOperatorCoordinatorCheckpointContext context =
+                new CheckpointCoordinatorTestingUtils
+                                .MockOperatorCheckpointCoordinatorContextBuilder()
+                        .setOperatorID(new OperatorID())
+                        .setOnCallingCheckpointCoordinator(
+                                (id, future) -> {
+                                    triggered.add(id);
+                                    future.complete(new byte[0]);
+                                })
+                        .setOnCallingAbortCurrentTriggering(triggeringAborted::add)
+                        .build();
+        final StandaloneCheckpointIDCounter failingAfterFirstId =
+                new StandaloneCheckpointIDCounter() {
+                    @Override
+                    public long getAndIncrement() throws Exception {
+                        final long id = super.getAndIncrement();
+                        if (id > 1) {
+                            throw new IOException("expected test failure");
+                        }
+                        return id;
+                    }
+                };
+        final CheckpointCoordinator checkpointCoordinator =
+                new CheckpointCoordinatorBuilder()
+                        .setTimer(manuallyTriggeredScheduledExecutor)
+                        .setCheckpointIDCounter(failingAfterFirstId)
+                        .setCoordinatorsToCheckpoint(Collections.singleton(context))
+                        .build(EXECUTOR_RESOURCE.getExecutor());
+        try {
+            checkpointCoordinator.triggerCheckpoint(false);
+            manuallyTriggeredScheduledExecutor.triggerAll();
+            assertThat(checkpointCoordinator.getPendingCheckpoints()).containsOnlyKeys(1L);
+
+            // the trigger fails at the id counter: no pending checkpoint is created
+            final String savepointDir = TempDirUtils.newFolder(tmpFolder).getAbsolutePath();
+            final CompletableFuture<CompletedCheckpoint> savepoint =
+                    checkpointCoordinator.triggerSavepoint(
+                            savepointDir, SavepointFormatType.CANONICAL);
+            manuallyTriggeredScheduledExecutor.triggerAll();
+
+            assertThat(savepoint).isCompletedExceptionally();
+            assertThat(checkpointCoordinator.getPendingCheckpoints()).containsOnlyKeys(1L);
+            assertThat(triggered).containsExactly(1L);
+            assertThat(triggeringAborted).isEmpty();
+        } finally {
+            checkpointCoordinator.shutdown();
+        }
+    }
+
+    @Test
     void testAbortingBeforeTriggeringCheckpointOperatorCoordinator() throws Exception {
         // Warn: The case is fragile since a specific order of executing the tasks is required to
         // reproduce the issue.
