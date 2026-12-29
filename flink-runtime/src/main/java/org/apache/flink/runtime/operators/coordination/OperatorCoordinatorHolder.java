@@ -283,6 +283,17 @@ public class OperatorCoordinatorHolder
     }
 
     @Override
+    public void releaseSavepointEvents(long checkpointId) {
+        mainThreadExecutor.execute(
+                () -> {
+                    // the coordinator is not notified: this savepoint does not commit side effects
+                    subtaskGatewayMap
+                            .values()
+                            .forEach(x -> x.openGatewayAndUnmarkCheckpointIfMarked(checkpointId));
+                });
+    }
+
+    @Override
     public void resetToCheckpoint(long checkpointId, @Nullable byte[] checkpointData)
             throws Exception {
         // the first time this method is called is early during execution graph construction,
