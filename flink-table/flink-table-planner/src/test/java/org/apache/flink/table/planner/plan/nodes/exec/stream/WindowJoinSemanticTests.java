@@ -23,7 +23,7 @@ import org.apache.flink.table.test.program.TableTestProgram;
 
 import java.util.List;
 
-/** Semantic tests for a window aggregate on top of a {@link StreamExecWindowJoin}. */
+/** Semantic tests for {@link StreamExecWindowJoin}. */
 public class WindowJoinSemanticTests extends SemanticTestBase {
 
     @Override
@@ -32,6 +32,8 @@ public class WindowJoinSemanticTests extends SemanticTestBase {
                 WindowJoinSemanticTestPrograms.WINDOW_AGGREGATE_ON_INNER_WINDOW_JOIN,
                 WindowJoinSemanticTestPrograms.WINDOW_AGGREGATE_ON_LEFT_WINDOW_JOIN,
                 WindowJoinSemanticTestPrograms.WINDOW_AGGREGATE_ON_RIGHT_WINDOW_JOIN,
-                WindowJoinSemanticTestPrograms.WINDOW_AGGREGATE_ON_FULL_WINDOW_JOIN);
+                WindowJoinSemanticTestPrograms.WINDOW_AGGREGATE_ON_FULL_WINDOW_JOIN,
+                WindowJoinSemanticTestPrograms.LEFT_WINDOW_JOIN_WITH_EQUALITY,
+                WindowJoinSemanticTestPrograms.LEFT_WINDOW_JOIN_WITH_IN);
     }
 }

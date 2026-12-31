@@ -23,10 +23,7 @@ import org.apache.flink.table.test.program.SourceTestStep;
 import org.apache.flink.table.test.program.TableTestProgram;
 import org.apache.flink.types.Row;
 
-/**
- * Semantic {@link TableTestProgram} definitions for a window aggregate placed on top of a {@link
- * StreamExecWindowJoin}.
- */
+/** Semantic {@link TableTestProgram} definitions for {@link StreamExecWindowJoin}. */
 public class WindowJoinSemanticTestPrograms {
 
     // window W1 = [00:00, 00:15), two left rows, one right row -> matched on both sides
@@ -147,4 +144,69 @@ public class WindowJoinSemanticTestPrograms {
                                     .build())
                     .runSql(windowAggregateOnWindowJoin("FULL JOIN", "t_right"))
                     .build();
+
+    static final TableTestProgram LEFT_WINDOW_JOIN_WITH_EQUALITY =
+            leftWindowJoinWithPredicate(
+                    "left-window-join-with-equality",
+                    "o.status = 1",
+                    Row.of(1, 1),
+                    Row.of(2, null),
+                    Row.of(3, null),
+                    Row.of(4, null),
+                    Row.of(5, 5),
+                    Row.of(6, null),
+                    Row.of(7, null),
+                    Row.of(8, null));
+
+    static final TableTestProgram LEFT_WINDOW_JOIN_WITH_IN =
+            leftWindowJoinWithPredicate(
+                    "left-window-join-with-in",
+                    "o.status IN (1, 2)",
+                    Row.of(1, 1),
+                    Row.of(2, 2),
+                    Row.of(3, null),
+                    Row.of(4, null),
+                    Row.of(5, 5),
+                    Row.of(6, 6),
+                    Row.of(7, null),
+                    Row.of(8, null));
+
+    private static TableTestProgram leftWindowJoinWithPredicate(
+            String id, String predicate, Row... expected) {
+        final Row[] ids = {
+            Row.of(1), Row.of(2), Row.of(3), Row.of(4), Row.of(5), Row.of(6), Row.of(7), Row.of(8)
+        };
+        final String timestamp =
+                "ts AS TIMESTAMPADD(SECOND, id, TIMESTAMP '2026-01-01 10:00:00.000')";
+        final String watermark = "WATERMARK FOR ts AS ts";
+        return TableTestProgram.of(
+                        id, "keeps all orders when the join condition includes " + predicate)
+                .setupTableSource(
+                        SourceTestStep.newBuilder("orders")
+                                .addSchema("id INT", "status AS MOD(id, 4)", timestamp, watermark)
+                                .producedValues(ids)
+                                .build())
+                .setupTableSource(
+                        SourceTestStep.newBuilder("payments")
+                                .addSchema("id INT", timestamp, watermark)
+                                .producedValues(ids)
+                                .build())
+                .setupSql(
+                        "CREATE TEMPORARY VIEW o AS SELECT * FROM "
+                                + "TUMBLE(TABLE orders, DESCRIPTOR(ts), INTERVAL '4' SECOND)")
+                .setupSql(
+                        "CREATE TEMPORARY VIEW p AS SELECT * FROM "
+                                + "TUMBLE(TABLE payments, DESCRIPTOR(ts), INTERVAL '4' SECOND)")
+                .setupTableSink(
+                        SinkTestStep.newBuilder("sink_t")
+                                .addSchema("id INT", "paid INT")
+                                .consumedValues(expected)
+                                .build())
+                .runSql(
+                        "INSERT INTO sink_t SELECT o.id, p.id AS paid FROM o LEFT JOIN p\n"
+                                + "ON o.window_start = p.window_start AND o.window_end = p.window_end\n"
+                                + "AND o.id = p.id AND "
+                                + predicate)
+                .build();
+    }
 }
